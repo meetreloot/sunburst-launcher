@@ -1,0 +1,25 @@
+[package]
+name = "sunburst-launcher"
+version = "0.0.3"
+edition = "2021"
+description = "Lightweight launcher for BS: Sunburst (Rust + WebView2)"
+license = "MIT"
+repository = "https://github.com/meetreloot/sunburst-launcher"
+
+[dependencies]
+tao = "0.38"
+wry = "0.58"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
+open = "5"
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = "z"      # optimize for size -> smaller working set
+lto = "fat"
+codegen-units = 1
+panic = "abort"      # no unwinding tables/runtime
+strip = "symbols"

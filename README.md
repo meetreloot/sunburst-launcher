@@ -1,2 +1,149 @@
-# sunburst-launcher
-Launcher for BS: Sunburst. Open Source.
+# BS: Sunburst Launcher
+
+Lightweight, open-source launcher for **BS: Sunburst**, built with **Rust + WebView2**.
+No Electron, no bundled browser, no Node.js — the UI renders in the system WebView2
+runtime with aggressive memory tuning, so the launcher stays tiny in RAM.
+
+## Features
+
+- **Fluent-style frameless window** with a custom title bar (drag, minimize, maximize, close)
+- **Native game picker** — the folder button opens a Windows file dialog that accepts
+  only `.exe` files; pick `BS Sunburst.exe` once and the full path is remembered
+- **One-click Play** — launches the game from its own directory, with a launching spinner
+  and clear error toasts (path not set, file missing, launch failure)
+- **Close on launch** — optional setting that closes the launcher automatically once the game starts
+- **Update check** — the download button queries GitHub Releases and opens the latest
+  release page when a newer version is available
+- **Persistent settings** — stored in `%APPDATA%\SunburstLauncher\settings.json`
+- **Installer** — per-user setup (no admin rights) with Start Menu shortcut, optional
+  desktop icon, and automatic WebView2 Runtime installation if it is missing
+- **Portable build** — a single self-contained `.exe` with the whole UI embedded
+
+## Download
+
+Get the latest build from [Releases](https://github.com/meetreloot/sunburst-launcher/releases/latest):
+
+| File | Description |
+| ---- | ----------- |
+| `SunburstLauncher-Setup-<version>.exe` | Installer (recommended): optional desktop icon, auto-installs WebView2 if missing |
+| `sunburst-launcher.exe` | Portable: run directly, no installation |
+| `SHA256SUMS.txt` | SHA-256 checksums |
+
+### Requirements
+
+- Windows 10/11 x64
+- Microsoft Edge WebView2 Runtime (preinstalled on up-to-date systems;
+  the setup installs it automatically, or grab it
+  [from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/))
+
+## Usage
+
+1. Run the launcher (installer or portable `.exe`).
+2. Click the **folder button** and select `BS Sunburst.exe` (only `.exe` files are accepted).
+   The status under the game title turns green: *Path set*.
+3. Click **Play**. The game starts; the launcher closes if *Close on launch* is enabled
+   (toggle it in **Settings**).
+4. Click the **download button** to check for launcher updates on GitHub.
+
+## Building from source
+
+Prerequisites: [Rust (stable, MSVC toolchain)](https://rustup.rs/) on Windows.
+
+```powershell
+# Debug build (devtools + context menu enabled)
+cargo run
+
+# Optimized release build -> target\release\sunburst-launcher.exe
+cargo build --release
+```
+
+The release `.exe` embeds the application icon and version metadata via
+[`winresource`](https://crates.io/crates/winresource) (applied automatically on Windows builds).
+
+### Building the installer
+
+With [Inno Setup 6](https://jrsoftware.org/isinfo.php) installed:
+
+```powershell
+cargo build --release
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.0.3 installer\setup.iss
+# -> dist\SunburstLauncher-Setup-0.0.3.exe
+```
+
+## Releasing
+
+Releases are fully automated by [`.github/workflows/release.yml`](.github/workflows/release.yml):
+
+1. Bump `version` in `Cargo.toml` (the workflow fails if it does not match the tag).
+2. Tag and push:
+
+   ```bash
+   git tag v0.0.4
+   git push origin v0.0.4
+   ```
+
+The workflow then, on `windows-latest`:
+
+- builds the release `.exe` (`cargo build --release --locked`, icon embedded);
+- compiles the Inno Setup installer;
+- generates a **detailed changelog** from the commits since the previous tag —
+  grouped into Features / Bug Fixes / Performance / Refactoring / Documentation /
+  Build & CI / Other, with commit hashes, authors, release stats and a compare link
+  (see [`.github/scripts/changelog.sh`](.github/scripts/changelog.sh));
+- computes SHA-256 checksums;
+- publishes a GitHub Release with the portable `.exe`, the setup `.exe` and checksums.
+
+Conventional commit prefixes (`feat:`, `fix:`, `perf:`, `refactor:`, `docs:`, `ci:`, `chore:`)
+produce the cleanest changelogs. The workflow can also be re-run manually via
+**Actions → Release → Run workflow** for an existing tag.
+
+## Project structure
+
+```
+├── src/
+│   ├── main.rs        # Window + WebView2 setup, event loop, memory tuning
+│   ├── ipc.rs         # IPC command dispatch (JSON bridge to the UI)
+│   ├── settings.rs    # Persistent settings (%APPDATA%\SunburstLauncher)
+│   └── assets.rs      # Serves the embedded UI over a custom protocol
+├── ui/
+│   ├── index.html     # Launcher UI (Fluent-style, vanilla HTML)
+│   ├── style.css      # Styling
+│   ├── app.js         # UI logic + promise-based IPC bridge
+│   └── logo.webp      # Game logo (embedded in the binary)
+├── icons/icon.ico     # Application / installer / shortcut icon
+├── installer/setup.iss            # Inno Setup script (desktop icon task, WebView2 check)
+├── .github/workflows/release.yml  # Tag → build → installer → changelog → release
+├── .github/scripts/changelog.sh   # Detailed changelog generator
+└── build.rs           # Embeds icon + version info into the .exe (Windows only)
+```
+
+### IPC commands
+
+The UI calls Rust via `invoke(cmd, payload)` (a ~20-line promise bridge in `app.js`):
+
+| Command | Description |
+| ------- | ----------- |
+| `app_version` | Launcher version from `Cargo.toml` |
+| `get_settings` / `save_settings` | Load / persist settings JSON |
+| `pick_game_exe` | Native file dialog, `.exe` filter only (runs on a worker thread) |
+| `launch_game` | Validates the saved path and starts the game |
+| `open_releases` | Opens the latest release page in the default browser |
+| `window_minimize` / `window_maximize` / `window_close` / `window_drag` | Native window control |
+
+Add new commands in `src/ipc.rs::dispatch`.
+
+## Memory efficiency
+
+- **No framework runtime**: `tao` + `wry` talk to WebView2 directly — no Electron/Node/Tauri layer.
+- **Single renderer process** (`--renderer-process-limit=1`, `--process-per-site`) and a 96 MB JS heap cap.
+- Background networking, sync, component updates, autofill, autoplay and zoom hotkeys are disabled.
+- WebView tasks are **fully suspended while the window is minimized** (`BackgroundThrottlingPolicy::Suspend`).
+- The event loop uses `ControlFlow::Wait` — zero CPU usage when idle.
+- UI assets are embedded in the binary (`include_str!`/`include_bytes!`) and served over a
+  locked-down custom protocol; navigation outside the UI is blocked.
+- Release profile: `opt-level="z"`, fat LTO, `codegen-units=1`, `panic="abort"`, stripped symbols.
+- DevTools and context menus are enabled only in debug builds.
+
+## License
+
+MIT
