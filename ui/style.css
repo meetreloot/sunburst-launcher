@@ -1,0 +1,102 @@
+:root {
+  --bg: #0e0f13;
+  --panel: #16181f;
+  --border: #262a35;
+  --text: #e8e6e3;
+  --muted: #8b8fa3;
+  --accent: #ffb347;
+  --accent-hot: #ff8c42;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: radial-gradient(1200px 600px at 70% -10%, #2a1f3d 0%, var(--bg) 55%);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.launcher { width: min(560px, 90vw); }
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.logo {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.logo span { color: var(--accent); }
+
+.version { color: var(--muted); font-size: 13px; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.field { display: block; margin-bottom: 20px; }
+
+.field-label {
+  display: block;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.field input {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+  user-select: text;
+}
+
+.field input:focus { border-color: var(--accent); }
+
+.actions { display: flex; justify-content: flex-end; }
+
+.btn-play {
+  padding: 12px 48px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #1a1206;
+  background: linear-gradient(135deg, var(--accent), var(--accent-hot));
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.btn-play:hover { filter: brightness(1.1); }
+.btn-play:disabled { filter: grayscale(0.6); cursor: default; }
+
+.status {
+  margin-top: 16px;
+  min-height: 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.status.error { color: #ff6b6b; }
+.status.ok { color: #7bd88f; }

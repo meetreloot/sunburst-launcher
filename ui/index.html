@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BS: Sunburst Launcher</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="launcher">
+    <header class="header">
+      <h1 class="logo">BS<span>:</span> SUNBURST</h1>
+      <span class="version" id="version">v…</span>
+    </header>
+
+    <section class="panel">
+      <label class="field">
+        <span class="field-label">Путь к игре</span>
+        <input id="game-path" type="text" placeholder="C:\Games\BS Sunburst\game.exe" spellcheck="false" />
+      </label>
+
+      <div class="actions">
+        <button id="play" class="btn-play">Играть</button>
+      </div>
+
+      <p class="status" id="status"></p>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
