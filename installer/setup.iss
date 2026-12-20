@@ -73,7 +73,7 @@ var
   ResultCode: Integer;
 begin
   Bootstrapper := ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe');
-  WizardForm.StatusCaption := 'Installing Microsoft Edge WebView2 Runtime...';
+  WizardForm.StatusLabel.Caption := 'Installing Microsoft Edge WebView2 Runtime...';
   if Exec('powershell.exe',
     '-NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri ''https://go.microsoft.com/fwlink/p/?LinkId=2124703'' -OutFile ''' + Bootstrapper + '''"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
