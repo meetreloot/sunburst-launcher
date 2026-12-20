@@ -9,6 +9,8 @@
 #ifndef AppVersion
 #define AppVersion "0.0.3"
 #endif
+; Folder/shortcut names must not contain ':' etc. — use a plain name.
+#define ShortName "SunburstLauncher"
 
 [Setup]
 AppId={{A94D6C21-7B3E-4F58-9C2D-3E8F1B0A47D5}
@@ -19,8 +21,8 @@ AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}
 AppUpdatesURL={#AppURL}/releases
-DefaultDirName={localappdata}\Programs\SunburstLauncher
-DefaultGroupName={#AppName}
+DefaultDirName={localappdata}\Programs\{#ShortName}
+DefaultGroupName={#ShortName}
 DisableProgramGroupPage=yes
 ; Per-user install: no admin rights required.
 PrivilegesRequired=lowest
@@ -49,8 +51,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\target\release\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
+Name: "{autoprograms}\{#ShortName}"; Filename: "{app}\{#AppExeName}"
+Name: "{autodesktop}\{#ShortName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
