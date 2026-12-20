@@ -4,15 +4,15 @@
 //! Rust answers via `window.__ipcReply({id, ok, data|error})`.
 //!
 //! Add new commands in `dispatch`. Handlers must be fast; long operations
-//! (like the native file dialog) run on a worker thread and reply through
-//! the EventLoopProxy when done.
+//! (file dialog, network, disk scans) run on a worker thread and reply
+//! through the EventLoopProxy when done.
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tao::event_loop::EventLoopProxy;
 
 use crate::settings::{self, Settings};
-use crate::{UserEvent, WindowOp};
+use crate::{detect, update, UserEvent, WindowOp};
 
 const RELEASES_URL: &str = "https://github.com/meetreloot/sunburst-launcher/releases/latest";
 
@@ -28,17 +28,16 @@ pub fn handle_message(body: &str, proxy: &EventLoopProxy<UserEvent>) {
     let request: IpcRequest = match serde_json::from_str(body) {
         Ok(request) => request,
         Err(err) => {
-            let reply = json!({ "id": 0, "ok": false, "error": format!("Malformed request: {err}") });
+            let reply =
+                json!({ "id": 0, "ok": false, "error": format!("Malformed request: {err}") });
             let _ = proxy.send_event(UserEvent::IpcReply(reply.to_string()));
             return;
         }
     };
 
-    match dispatch(&request, proxy) {
-        Some(result) => {
-            let _ = proxy.send_event(UserEvent::IpcReply(reply_json(request.id, result)));
-        }
-        None => {} // async command: the worker thread will reply later
+    // Async commands reply later from their worker thread (dispatch returns None).
+    if let Some(result) = dispatch(&request, proxy) {
+        let _ = proxy.send_event(UserEvent::IpcReply(reply_json(request.id, result)));
     }
 }
 
@@ -49,8 +48,23 @@ fn reply_json(id: u64, result: Result<Value, String>) -> String {
     }
 }
 
+/// Run a blocking operation on a worker thread and reply when it finishes.
+fn spawn_async(
+    id: u64,
+    proxy: &EventLoopProxy<UserEvent>,
+    task: impl FnOnce() -> Result<Value, String> + Send + 'static,
+) {
+    let proxy = proxy.clone();
+    std::thread::spawn(move || {
+        let _ = proxy.send_event(UserEvent::IpcReply(reply_json(id, task())));
+    });
+}
+
 /// Returns Some(result) for synchronous commands, None for async ones.
-fn dispatch(request: &IpcRequest, proxy: &EventLoopProxy<UserEvent>) -> Option<Result<Value, String>> {
+fn dispatch(
+    request: &IpcRequest,
+    proxy: &EventLoopProxy<UserEvent>,
+) -> Option<Result<Value, String>> {
     let payload = &request.payload;
     let result = match request.cmd.as_str() {
         "app_version" => Ok(json!(env!("CARGO_PKG_VERSION"))),
@@ -67,8 +81,39 @@ fn dispatch(request: &IpcRequest, proxy: &EventLoopProxy<UserEvent>) -> Option<R
             .map(|_| json!(true))
             .map_err(|e| format!("Failed to open browser: {e}")),
 
+        // Only GitHub links from release notes may be opened externally.
+        "open_url" => {
+            let url = payload.as_str().unwrap_or_default();
+            if url.starts_with("https://github.com/") {
+                open::that(url)
+                    .map(|_| json!(true))
+                    .map_err(|e| format!("Failed to open browser: {e}"))
+            } else {
+                Err("Blocked non-GitHub URL".into())
+            }
+        }
+
         "pick_game_exe" => {
-            pick_game_exe_async(request.id, proxy.clone());
+            spawn_async(request.id, proxy, pick_game_exe);
+            return None;
+        }
+
+        "find_game" => {
+            spawn_async(request.id, proxy, || {
+                Ok(json!(
+                    detect::find_game().map(|p| p.to_string_lossy().into_owned())
+                ))
+            });
+            return None;
+        }
+
+        "check_update" => {
+            spawn_async(request.id, proxy, update::check);
+            return None;
+        }
+
+        "install_update" => {
+            spawn_async(request.id, proxy, update::install);
             return None;
         }
 
@@ -90,30 +135,32 @@ fn send_window_op(proxy: &EventLoopProxy<UserEvent>, op: WindowOp) -> Result<Val
 }
 
 /// Native "Select BS Sunburst.exe" dialog; accepts only .exe files.
-/// Runs on a worker thread so the UI stays responsive.
-fn pick_game_exe_async(id: u64, proxy: EventLoopProxy<UserEvent>) {
-    std::thread::spawn(move || {
-        let file = rfd::FileDialog::new()
-            .set_title("Select BS Sunburst.exe")
-            .add_filter("BS Sunburst (*.exe)", &["exe"])
-            .pick_file();
+fn pick_game_exe() -> Result<Value, String> {
+    let mut dialog = rfd::FileDialog::new()
+        .set_title("Select BS Sunburst.exe")
+        .add_filter("BS Sunburst (*.exe)", &["exe"]);
 
-        let result = match file {
-            Some(path) => {
-                let path = path.to_string_lossy().into_owned();
-                if path.to_lowercase().ends_with(".exe") {
-                    let mut settings = settings::load();
-                    settings.game_path = path.clone();
-                    settings::save(&settings).map(|_| json!({ "path": path }))
-                } else {
-                    Err("Only .exe files are allowed".into())
-                }
+    // Start in the game's directory if a path is already known.
+    let current = settings::load().game_path;
+    if let Some(dir) = std::path::Path::new(&current).parent() {
+        if dir.is_dir() {
+            dialog = dialog.set_directory(dir);
+        }
+    }
+
+    match dialog.pick_file() {
+        Some(path) => {
+            let path = path.to_string_lossy().into_owned();
+            if path.to_lowercase().ends_with(".exe") {
+                let mut settings = settings::load();
+                settings.game_path = path.clone();
+                settings::save(&settings).map(|_| json!({ "path": path }))
+            } else {
+                Err("Only .exe files are allowed".into())
             }
-            None => Ok(json!({ "path": null })), // user cancelled
-        };
-
-        let _ = proxy.send_event(UserEvent::IpcReply(reply_json(id, result)));
-    });
+        }
+        None => Ok(json!({ "path": null })), // user cancelled
+    }
 }
 
 /// Launch the game using the saved path.

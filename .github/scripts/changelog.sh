@@ -81,6 +81,20 @@ cat <<EOF
 | \`SunburstLauncher-Setup-$VERSION.exe\` | Installer (recommended): per-user install, Start Menu shortcut, optional desktop icon, installs WebView2 Runtime if missing |
 | \`sunburst-launcher.exe\` | Portable build: run directly, no installation (requires WebView2 Runtime) |
 | \`SHA256SUMS.txt\` | SHA-256 checksums for both files |
+| \`*.exe.bundle\` | Keyless Sigstore (cosign) signature bundles |
+
+## Verifying signatures
+
+Both executables are signed with keyless Sigstore via GitHub Actions OIDC.
+With [cosign](https://docs.sigstore.dev/cosign/installation/) installed:
+
+\`\`\`bash
+cosign verify-blob \\
+  --bundle SunburstLauncher-Setup-$VERSION.exe.bundle \\
+  --certificate-identity "https://github.com/$REPO/.github/workflows/release.yml@refs/tags/$TAG" \\
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \\
+  SunburstLauncher-Setup-$VERSION.exe
+\`\`\`
 
 ## Requirements
 

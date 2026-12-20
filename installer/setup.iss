@@ -55,7 +55,8 @@ Name: "{autoprograms}\{#ShortName}"; Filename: "{app}\{#AppExeName}"
 Name: "{autodesktop}\{#ShortName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; No skipifsilent: silent installs (auto-update) relaunch the launcher too.
+Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall
 
 [Code]
 // WebView2 Evergreen Runtime detection (per-machine and per-user installs).

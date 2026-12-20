@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write # keyless Sigstore signing (OIDC)
 
 env:
   CARGO_TERM_COLOR: always
@@ -63,6 +64,19 @@ jobs:
           & $iscc /DAppVersion=${{ steps.version.outputs.version }} installer\setup.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign artifacts (keyless Sigstore)
+        shell: bash
+        run: |
+          cosign sign-blob --yes \
+            --bundle dist/sunburst-launcher.exe.bundle \
+            target/release/sunburst-launcher.exe
+          cosign sign-blob --yes \
+            --bundle "dist/SunburstLauncher-Setup-${{ steps.version.outputs.version }}.exe.bundle" \
+            "dist/SunburstLauncher-Setup-${{ steps.version.outputs.version }}.exe"
+
       - name: Generate detailed changelog
         shell: bash
         env:
@@ -102,4 +116,6 @@ jobs:
             target/release/sunburst-launcher.exe
             dist/SunburstLauncher-Setup-${{ steps.version.outputs.version }}.exe
             dist/SHA256SUMS.txt
+            dist/sunburst-launcher.exe.bundle
+            dist/SunburstLauncher-Setup-${{ steps.version.outputs.version }}.exe.bundle
           fail_on_unmatched_files: true
