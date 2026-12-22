@@ -19,7 +19,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # tags for the release notes check
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -46,7 +48,7 @@ jobs:
         run: cargo build --release --locked --message-format short
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -74,3 +76,11 @@ jobs:
       - name: Pack launcher assets
         shell: pwsh
         run: Compress-Archive -Path ui, icons, LICENSE -DestinationPath dist\assets.zip
+
+      - name: Release notes check
+        shell: bash
+        run: |
+          VERSION="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)"
+          git tag -f "v$VERSION" # local only
+          GITHUB_REF_NAME="v$VERSION" bash .github/scripts/changelog.sh > dist/RELEASE_NOTES.md
+          grep -c "" dist/RELEASE_NOTES.md

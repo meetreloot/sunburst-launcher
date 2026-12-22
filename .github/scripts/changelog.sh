@@ -47,12 +47,13 @@ cat <<EOF
 
 EOF
 
-NOTES="$(awk -v version="$VERSION" '/^## /{found = ($2 == version); next} found' CHANGELOG.md)"
-if [ -n "$NOTES" ]; then
-  printf '%s\n\n' "$NOTES"
-else
-  echo "warning: CHANGELOG.md has no section for $VERSION" >&2
+# `tr`: git on Windows runners may check the file out with CRLF line endings.
+NOTES="$(tr -d '\r' < CHANGELOG.md | awk -v version="$VERSION" '/^## /{found = ($2 == version); next} found')"
+if [ -z "$NOTES" ]; then
+  echo "::error::CHANGELOG.md has no section for $VERSION" >&2
+  exit 1
 fi
+printf '%s\n\n' "$NOTES"
 
 cat <<EOF
 ## Commits

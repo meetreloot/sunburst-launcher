@@ -169,7 +169,7 @@ try {
   const saved = JSON.parse(fs.readFileSync(path.join(root, "SunburstLauncher", "settings.json")));
   assert.equal(saved.game_path, game);
   assert.ok(saved.window_w > 0 && saved.window_x > -32000, "window geometry is saved");
-  console.log("Smoke test passed");
+  console.log(`::notice title=Smoke test::Passed, update check answered: ${update}`);
 } catch (err) {
   // What was on the screen: windows of the launcher and WebView2 command lines.
   const script = `
