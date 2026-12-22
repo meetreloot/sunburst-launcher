@@ -4,11 +4,11 @@
 const pending = new Map();
 let nextId = 1;
 
-window.__ipcReply = ({ id, ok, data, error }) => {
+window.__ipcReply = ({ id, ok, data, code, detail }) => {
   const entry = pending.get(id);
   if (!entry) return;
   pending.delete(id);
-  ok ? entry.resolve(data) : entry.reject(new Error(error));
+  ok ? entry.resolve(data) : entry.reject(Object.assign(new Error(code), { code, detail }));
 };
 
 function invoke(cmd, payload = {}) {
@@ -25,6 +25,7 @@ const I18N = {
     launcher: "Launcher",
     minimize: "Minimize",
     maximize: "Maximize",
+    restore: "Restore",
     close: "Close",
     play: "Play",
     launching: "Launching...",
@@ -33,12 +34,14 @@ const I18N = {
     check_updates: "Check for updates",
     path_set: "Path set",
     path_not_set: "Path not set",
+    path_missing: "Game file not found",
+    launcher_version: "Launcher version",
     close_on_launch: "Close on launch",
     close_on_launch_desc: "Automatically close the launcher when the game starts",
     auto_update: "Auto-update",
     auto_update_desc: "Check for launcher updates on startup",
     auto_detect: "Auto-detect game",
-    auto_detect_desc: "Search Steam libraries when no game path is set",
+    auto_detect_desc: "Search common folders when the game path is not set or no longer valid",
     language: "Language",
     language_desc: "Interface language",
     on: "On",
@@ -48,19 +51,31 @@ const I18N = {
     update_available: "Update available",
     checking_updates: "Checking for updates...",
     up_to_date: "Up to date",
-    no_release: "No release found",
-    update_failed: "Update check failed",
     installing_update: "Installing update, the launcher will restart...",
-    select_exe_first: "Select BS Sunburst.exe first",
     selected: "Selected",
     game_found: "Game found",
     running_game: "Running BS: Sunburst",
-    only_exe: "Only .exe files are allowed",
+    err_internal: "Internal error",
+    err_settings_save: "Failed to save settings",
+    err_open_browser: "Failed to open the browser",
+    err_only_exe: "Only .exe files are allowed",
+    err_game_not_set: "Select BS Sunburst.exe first",
+    err_game_missing: "Game file not found",
+    err_game_start: "Failed to start the game",
+    err_admin_denied: "The game needs administrator rights, but the request was declined",
+    err_network: "Could not reach the update server",
+    err_no_release: "No release found",
+    err_up_to_date: "Up to date",
+    err_update_data: "The release is missing a required file",
+    err_update_checksum: "The downloaded file is damaged, update cancelled",
+    err_update_write: "Failed to save the update",
+    err_update_start: "Failed to start the update",
   },
   ru: {
     launcher: "Лаунчер",
     minimize: "Свернуть",
     maximize: "Развернуть",
+    restore: "Восстановить",
     close: "Закрыть",
     play: "Играть",
     launching: "Запуск...",
@@ -69,12 +84,14 @@ const I18N = {
     check_updates: "Проверить обновления",
     path_set: "Путь указан",
     path_not_set: "Путь не указан",
+    path_missing: "Файл игры не найден",
+    launcher_version: "Версия лаунчера",
     close_on_launch: "Закрывать при запуске",
     close_on_launch_desc: "Автоматически закрывать лаунчер после старта игры",
     auto_update: "Автообновление",
     auto_update_desc: "Проверять обновления лаунчера при запуске",
     auto_detect: "Автопоиск игры",
-    auto_detect_desc: "Искать игру в библиотеках Steam, если путь не указан",
+    auto_detect_desc: "Искать игру в обычных папках, если путь не указан или файл пропал",
     language: "Язык",
     language_desc: "Язык интерфейса",
     on: "Вкл",
@@ -84,19 +101,36 @@ const I18N = {
     update_available: "Доступно обновление",
     checking_updates: "Проверка обновлений...",
     up_to_date: "Установлена последняя версия",
-    no_release: "Релизы не найдены",
-    update_failed: "Не удалось проверить обновления",
     installing_update: "Установка обновления, лаунчер перезапустится...",
-    select_exe_first: "Сначала выберите BS Sunburst.exe",
     selected: "Выбрано",
     game_found: "Игра найдена",
     running_game: "BS: Sunburst запущен",
-    only_exe: "Разрешены только .exe файлы",
+    err_internal: "Внутренняя ошибка",
+    err_settings_save: "Не удалось сохранить настройки",
+    err_open_browser: "Не удалось открыть браузер",
+    err_only_exe: "Разрешены только .exe файлы",
+    err_game_not_set: "Сначала выберите BS Sunburst.exe",
+    err_game_missing: "Файл игры не найден",
+    err_game_start: "Не удалось запустить игру",
+    err_admin_denied: "Игре нужны права администратора, но запрос отклонён",
+    err_network: "Нет связи с сервером обновлений",
+    err_no_release: "Релизы не найдены",
+    err_up_to_date: "Установлена последняя версия",
+    err_update_data: "В релизе не хватает нужного файла",
+    err_update_checksum: "Скачанный файл повреждён, обновление отменено",
+    err_update_write: "Не удалось сохранить обновление",
+    err_update_start: "Не удалось запустить обновление",
   },
 };
 
 let lang = "en";
 const t = (key) => I18N[lang][key] ?? I18N.en[key] ?? key;
+
+// Rust reports an error code (translated here) and optional details.
+function errorText(err) {
+  const text = t("err_" + (err.code || "internal"));
+  return err.detail ? text + ": " + err.detail : text;
+}
 
 function applyLanguage() {
   document.documentElement.lang = lang;
@@ -105,9 +139,15 @@ function applyLanguage() {
   });
   document.querySelectorAll("[data-i18n-title]").forEach((el) => {
     el.title = t(el.dataset.i18nTitle);
+    el.setAttribute("aria-label", el.title);
+  });
+  document.querySelectorAll("[data-i18n-label]").forEach((el) => {
+    el.setAttribute("aria-label", t(el.dataset.i18nLabel));
   });
   renderPathStatus();
   renderToggles();
+  renderPlayButton();
+  renderVersion();
 }
 
 const $ = (id) => document.getElementById(id);
@@ -124,7 +164,8 @@ const pathStatus = $("pathStatus");
 const langSelect = $("langSelect");
 const btnUpdateNow = $("btnUpdateNow");
 
-let appVersion = "0.0.0";
+let appVersion = "";
+let gameReady = false; // the saved path points to an existing file
 let toastTimer = null;
 let isLaunching = false;
 let isUpdating = false;
@@ -139,24 +180,40 @@ let settings = {
   language: "en",
 };
 
-function showToast(msg) {
+function showToast(msg, duration = 2600) {
   toast.textContent = msg;
   toast.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), duration);
+}
+
+function showError(err) {
+  showToast(errorText(err), 6000);
+}
+
+function renderVersion() {
+  versionLabel.textContent = appVersion ? t("launcher_version") + ": " + appVersion : "";
 }
 
 function renderPathStatus() {
-  if (settings.game_path) {
-    pathStatus.textContent = t("path_set");
-    pathStatus.title = settings.game_path;
-    pathStatus.classList.add("ready");
-  } else {
-    pathStatus.textContent = t("path_not_set");
-    pathStatus.title = "";
-    pathStatus.classList.remove("ready");
-  }
+  const missing = Boolean(settings.game_path) && !gameReady;
+  pathStatus.textContent = t(missing ? "path_missing" : gameReady ? "path_set" : "path_not_set");
+  pathStatus.title = settings.game_path;
+  pathStatus.classList.toggle("ready", gameReady);
+  pathStatus.classList.toggle("missing", missing);
 }
+
+// The game may be moved or deleted at any time: ask Rust whether it still exists.
+async function refreshGameStatus() {
+  try {
+    gameReady = await invoke("game_ready");
+  } catch (_) {
+    gameReady = false;
+  }
+  renderPathStatus();
+}
+
+window.addEventListener("focus", refreshGameStatus);
 
 const TOGGLES = [
   ["toggleCloseOnPlay", "closeOnLaunchState", "close_on_launch"],
@@ -177,7 +234,7 @@ async function persistSettings() {
   try {
     await invoke("save_settings", settings);
   } catch (err) {
-    showToast(err.message);
+    showError(err);
   }
 }
 
@@ -210,6 +267,24 @@ titlebar.addEventListener("dblclick", (e) => {
   if (!e.target.closest(".window-controls")) invoke("window_maximize");
 });
 
+// The native window has no borders of its own: edges and corners are resized from here.
+document.querySelectorAll("[data-resize]").forEach((el) => {
+  el.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    invoke("window_resize", el.dataset.resize).catch(() => {});
+  });
+});
+
+// Called by Rust when the window is maximized or restored.
+window.__windowState = (maximized) => {
+  document.body.classList.toggle("maximized", maximized);
+  const btn = $("btnMaximize");
+  btn.dataset.i18nTitle = maximized ? "restore" : "maximize";
+  btn.title = t(btn.dataset.i18nTitle);
+  btn.setAttribute("aria-label", btn.title);
+};
+
 // --- Folder button: native dialog, .exe only ---
 btnFolder.addEventListener("click", async () => {
   if (isPicking) return;
@@ -218,62 +293,86 @@ btnFolder.addEventListener("click", async () => {
     const { path } = await invoke("pick_game_exe");
     if (path) {
       settings.game_path = path; // already saved by Rust
-      renderPathStatus();
+      await refreshGameStatus();
       showToast(t("selected") + ": " + path.split(/[\\/]/).pop());
     }
   } catch (err) {
-    showToast(err.message);
+    showError(err);
   } finally {
     isPicking = false;
   }
 });
 
 // --- Play ---
-const playDefaultHTML = btnPlay.innerHTML;
+function renderPlayButton() {
+  btnPlay.classList.toggle("launching", isLaunching);
+  const label = document.createElement("span");
+  label.textContent = t(isLaunching ? "launching" : "play");
+  btnPlay.replaceChildren(label);
+  if (isLaunching) {
+    const spinner = document.createElement("span");
+    spinner.className = "spinner";
+    btnPlay.prepend(spinner);
+  }
+}
 
-function resetPlayButton() {
-  btnPlay.classList.remove("launching");
-  btnPlay.innerHTML = playDefaultHTML;
-  isLaunching = false;
+function setLaunching(value) {
+  isLaunching = value;
+  renderPlayButton();
 }
 
 btnPlay.addEventListener("click", async () => {
   if (isLaunching) return;
-  if (!settings.game_path) {
-    showToast(t("select_exe_first"));
-    return;
-  }
-  isLaunching = true;
-  btnPlay.classList.add("launching");
-  btnPlay.innerHTML =
-    '<span class="spinner"></span><span>' + t("launching") + "</span>";
+  setLaunching(true);
   try {
     await invoke("launch_game");
     if (settings.close_on_launch) {
       await invoke("window_close");
-    } else {
-      showToast(t("running_game"));
-      resetPlayButton();
+      return;
     }
+    showToast(t("running_game"));
   } catch (err) {
-    showToast(err.message);
-    resetPlayButton();
+    showError(err);
+    refreshGameStatus();
   }
+  setLaunching(false);
 });
+
+// --- Modals ---
+// While a modal is open the rest of the UI is inert, so Tab stays inside it.
+// Closed modals are hidden with `visibility` and cannot be focused.
+const background = document.querySelectorAll(".titlebar, .content, .bottom-bar");
+let focusBeforeModal = null;
+
+function openModal(overlay) {
+  if (overlay.classList.contains("open")) return;
+  if (!document.querySelector(".modal-overlay.open")) focusBeforeModal = document.activeElement;
+  overlay.classList.add("open");
+  overlay.setAttribute("aria-hidden", "false");
+  background.forEach((el) => (el.inert = true));
+  overlay.querySelector(".modal").focus();
+}
+
+function closeModal(overlay) {
+  if (!overlay.classList.contains("open")) return;
+  overlay.classList.remove("open");
+  overlay.setAttribute("aria-hidden", "true");
+  if (document.querySelector(".modal-overlay.open")) return;
+  background.forEach((el) => (el.inert = false));
+  focusBeforeModal?.focus();
+}
 
 // --- Updates: check, show markdown release notes, install ---
 function openUpdateModal(version, notes) {
   $("updateTitle").textContent = t("update_available") + ": " + version;
   // Markdown from GitHub release notes, sanitized before insertion.
   releaseNotes.innerHTML = DOMPurify.sanitize(marked.parse(notes || ""));
-  updateOverlay.classList.add("open");
-  updateOverlay.setAttribute("aria-hidden", "false");
+  toast.classList.remove("show"); // "Checking for updates..." is over
+  closeModal(settingsOverlay);
+  openModal(updateOverlay);
 }
 
-function closeUpdateModal() {
-  updateOverlay.classList.remove("open");
-  updateOverlay.setAttribute("aria-hidden", "true");
-}
+const closeUpdateModal = () => closeModal(updateOverlay);
 
 // Links in release notes open in the external browser (GitHub only).
 releaseNotes.addEventListener("click", (e) => {
@@ -294,10 +393,10 @@ async function checkForUpdates(interactive) {
     if (info.available) {
       openUpdateModal(info.version, info.notes);
     } else if (interactive) {
-      showToast(info.version ? t("up_to_date") + " (" + appVersion + ")" : t("no_release"));
+      showToast(t("up_to_date") + " (" + appVersion + ")");
     }
-  } catch (_) {
-    if (interactive) showToast(t("update_failed"));
+  } catch (err) {
+    if (interactive) showError(err);
   } finally {
     btnDownload.classList.remove("spin");
     isUpdating = false;
@@ -313,28 +412,20 @@ updateOverlay.addEventListener("click", (e) => {
 
 btnUpdateNow.addEventListener("click", async () => {
   btnUpdateNow.disabled = true;
-  showToast(t("installing_update"));
+  showToast(t("installing_update"), 60000);
   try {
-    await invoke("install_update"); // downloads, verifies SHA-256, runs setup
-    await invoke("window_close"); // installer relaunches the launcher
+    await invoke("install_update"); // downloads, verifies SHA-256, starts the new version
+    await invoke("window_close"); // the updated launcher opens by itself
   } catch (err) {
-    showToast(err.message);
+    showError(err);
     btnUpdateNow.disabled = false;
   }
 });
 
 // --- Settings modal ---
-function openSettings() {
-  settingsOverlay.classList.add("open");
-  settingsOverlay.setAttribute("aria-hidden", "false");
-}
+const closeSettings = () => closeModal(settingsOverlay);
 
-function closeSettings() {
-  settingsOverlay.classList.remove("open");
-  settingsOverlay.setAttribute("aria-hidden", "true");
-}
-
-$("btnSettings").addEventListener("click", openSettings);
+$("btnSettings").addEventListener("click", () => openModal(settingsOverlay));
 $("btnCloseSettings").addEventListener("click", closeSettings);
 settingsOverlay.addEventListener("click", (e) => {
   if (e.target === settingsOverlay) closeSettings();
@@ -369,30 +460,29 @@ document.addEventListener("keydown", (e) => {
   } catch (_) {}
   lang = settings.language === "ru" ? "ru" : "en";
   langSelect.value = lang;
-  applyLanguage();
-
+  invoke("window_state").catch(() => {});
   try {
     appVersion = await invoke("app_version");
-    versionLabel.textContent = appVersion;
-  } catch (_) {
-    versionLabel.textContent = "";
+  } catch (_) {}
+  applyLanguage();
+  await refreshGameStatus();
+
+  // Silent update check on startup; does not wait for the game search below.
+  if (settings.auto_update) {
+    checkForUpdates(false);
   }
 
-  // Auto-detect the game when no path is set.
-  if (!settings.game_path && settings.auto_detect) {
+  // Auto-detect the game when the path is not set or no longer valid.
+  if (!gameReady && settings.auto_detect) {
     try {
       const path = await invoke("find_game");
-      if (path) {
+      // The user may have picked the file manually during the search.
+      if (path && !gameReady) {
         settings.game_path = path;
         await persistSettings();
-        renderPathStatus();
+        await refreshGameStatus();
         showToast(t("game_found") + ": " + path.split(/[\\/]/).pop());
       }
     } catch (_) {}
-  }
-
-  // Silent update check on startup.
-  if (settings.auto_update) {
-    checkForUpdates(false);
   }
 })();

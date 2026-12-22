@@ -1,5 +1,5 @@
-; BS: Sunburst Launcher — Inno Setup script.
-; Build: ISCC.exe /DAppVersion=0.0.3 installer\setup.iss
+﻿; BS: Sunburst Launcher — Inno Setup script.
+; Build: ISCC.exe /DAppVersion=0.0.4 installer\setup.iss
 ; Output: dist\SunburstLauncher-Setup-<version>.exe
 
 #define AppName "BS: Sunburst Launcher"
@@ -7,7 +7,7 @@
 #define AppPublisher "meetreloot"
 #define AppURL "https://github.com/meetreloot/sunburst-launcher"
 #ifndef AppVersion
-#define AppVersion "0.0.3"
+#define AppVersion "0.0.0"
 #endif
 ; Folder/shortcut names must not contain ':' etc. — use a plain name.
 #define ShortName "SunburstLauncher"
@@ -43,6 +43,13 @@ VersionInfoCompany={#AppPublisher}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+
+[CustomMessages]
+english.WebView2Installing=Installing Microsoft Edge WebView2 Runtime...
+russian.WebView2Installing=Установка Microsoft Edge WebView2 Runtime...
+english.WebView2Failed=Could not install the WebView2 Runtime. The launcher requires it to run.%nInstall it manually from https://developer.microsoft.com/microsoft-edge/webview2/
+russian.WebView2Failed=Не удалось установить WebView2 Runtime. Без него лаунчер не работает.%nУстановите его вручную: https://developer.microsoft.com/microsoft-edge/webview2/
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -76,18 +83,13 @@ var
   ResultCode: Integer;
 begin
   Bootstrapper := ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe');
-  WizardForm.StatusLabel.Caption := 'Installing Microsoft Edge WebView2 Runtime...';
+  WizardForm.StatusLabel.Caption := CustomMessage('WebView2Installing');
   if Exec('powershell.exe',
     '-NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri ''https://go.microsoft.com/fwlink/p/?LinkId=2124703'' -OutFile ''' + Bootstrapper + '''"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
-  begin
-    if not Exec(Bootstrapper, '/silent /install', '', SW_SHOW, ewWaitUntilTerminated, ResultCode) then
-      MsgBox('WebView2 Runtime installation failed. The launcher requires it to run.'#13#10 +
-        'Download it manually from https://developer.microsoft.com/microsoft-edge/webview2/', mbInformation, MB_OK);
-  end
-  else
-    MsgBox('Could not download the WebView2 Runtime bootstrapper.'#13#10 +
-      'Install it manually from https://developer.microsoft.com/microsoft-edge/webview2/', mbInformation, MB_OK);
+    Exec(Bootstrapper, '/silent /install', '', SW_SHOW, ewWaitUntilTerminated, ResultCode);
+  if not IsWebView2Installed() then
+    MsgBox(CustomMessage('WebView2Failed'), mbInformation, MB_OK);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

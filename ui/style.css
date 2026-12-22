@@ -176,6 +176,10 @@ html, body {
   color: #7fd18b;
 }
 
+.path-status.missing {
+  color: #f0a35e;
+}
+
 /* Bottom action bar */
 .bottom-bar {
   padding: 0 12px 12px;
@@ -304,10 +308,16 @@ html, body {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.18s ease, transform 0.18s ease;
-  white-space: nowrap;
+  width: max-content;
   max-width: calc(100% - 32px);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: center;
+  overflow-wrap: anywhere;
+  z-index: 20;
+}
+
+/* Do not cover the buttons of an open modal. */
+.modal-overlay.open ~ .toast {
+  bottom: 10px;
 }
 
 .toast.show {
@@ -325,20 +335,25 @@ html, body {
   align-items: center;
   justify-content: center;
   opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease;
+  visibility: hidden; /* also removes a closed modal from the Tab order */
+  transition: opacity 0.18s ease, visibility 0.18s;
   padding: 16px;
   z-index: 10;
 }
 
 .modal-overlay.open {
   opacity: 1;
-  pointer-events: auto;
+  visibility: visible;
+  transition: opacity 0.18s ease;
 }
 
 .modal {
   width: 100%;
   max-width: 380px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  outline: none;
   background: #242424;
   border: 1px solid #3a3a3a;
   border-radius: 10px;
@@ -360,6 +375,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   padding: 15px 18px 13px;
+  flex-shrink: 0;
   border-bottom: 1px solid #313131;
 }
 
@@ -392,6 +408,7 @@ html, body {
 
 .modal-body {
   padding: 16px 18px 18px;
+  overflow-y: auto;
 }
 
 .setting-card {
@@ -617,3 +634,32 @@ html, body {
 }
 
 .btn-secondary:hover { background: var(--surface-btn-hover); }
+
+/* Update modal: only the notes scroll, the buttons always stay visible. */
+.modal-wide .modal-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modal-wide .release-notes { min-height: 0; }
+.modal-wide .update-actions { flex-shrink: 0; }
+
+/* Resize handles along the window edges (disabled while maximized) */
+[data-resize] {
+  position: absolute;
+  z-index: 30;
+}
+
+.maximized [data-resize] { display: none; }
+
+[data-resize="n"], [data-resize="s"] { left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+[data-resize="e"], [data-resize="w"] { top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }
+[data-resize="ne"], [data-resize="nw"], [data-resize="se"], [data-resize="sw"] { width: 8px; height: 8px; }
+[data-resize="ne"], [data-resize="sw"] { cursor: nesw-resize; }
+[data-resize="nw"], [data-resize="se"] { cursor: nwse-resize; }
+[data-resize^="n"] { top: 0; }
+[data-resize^="s"] { bottom: 0; }
+[data-resize$="e"] { right: 0; }
+[data-resize$="w"] { left: 0; }

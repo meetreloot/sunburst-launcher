@@ -63,8 +63,8 @@
       </div>
 
       <h1 class="game-title">BS: Sunburst</h1>
-      <div class="game-version" id="versionLabel">…</div>
-      <div class="path-status" id="pathStatus" data-i18n="path_not_set">Path not set</div>
+      <div class="game-version" id="versionLabel"></div>
+      <div class="path-status" id="pathStatus">Path not set</div>
     </main>
 
     <!-- Bottom Controls -->
@@ -97,15 +97,12 @@
       </div>
     </footer>
 
-    <!-- Toast -->
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
-
     <!-- Settings Modal -->
     <div class="modal-overlay" id="settingsOverlay" aria-hidden="true">
-      <div class="modal" role="dialog" aria-labelledby="settingsTitle">
+      <div class="modal" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="settingsTitle">
         <div class="modal-header">
           <span class="modal-title" id="settingsTitle" data-i18n="settings">Settings</span>
-          <button class="modal-close" id="btnCloseSettings" aria-label="Close settings">✕</button>
+          <button class="modal-close" id="btnCloseSettings" data-i18n-label="close" aria-label="Close">✕</button>
         </div>
 
         <div class="modal-body">
@@ -116,7 +113,7 @@
             </div>
             <div class="toggle-wrap">
               <span class="toggle-state" id="closeOnLaunchState">On</span>
-              <button class="toggle on" id="toggleCloseOnPlay" aria-pressed="true" aria-label="Close on launch"></button>
+              <button class="toggle on" id="toggleCloseOnPlay" aria-pressed="true" data-i18n-label="close_on_launch" aria-label="Close on launch"></button>
             </div>
           </div>
 
@@ -127,18 +124,18 @@
             </div>
             <div class="toggle-wrap">
               <span class="toggle-state" id="autoUpdateState">On</span>
-              <button class="toggle on" id="toggleAutoUpdate" aria-pressed="true" aria-label="Auto-update"></button>
+              <button class="toggle on" id="toggleAutoUpdate" aria-pressed="true" data-i18n-label="auto_update" aria-label="Auto-update"></button>
             </div>
           </div>
 
           <div class="setting-card">
             <div class="setting-info">
               <span class="setting-name" data-i18n="auto_detect">Auto-detect game</span>
-              <span class="setting-desc" data-i18n="auto_detect_desc">Search Steam libraries when no game path is set</span>
+              <span class="setting-desc" data-i18n="auto_detect_desc">Search common folders when the game path is not set or no longer valid</span>
             </div>
             <div class="toggle-wrap">
               <span class="toggle-state" id="autoDetectState">On</span>
-              <button class="toggle on" id="toggleAutoDetect" aria-pressed="true" aria-label="Auto-detect game"></button>
+              <button class="toggle on" id="toggleAutoDetect" aria-pressed="true" data-i18n-label="auto_detect" aria-label="Auto-detect game"></button>
             </div>
           </div>
 
@@ -147,7 +144,7 @@
               <span class="setting-name" data-i18n="language">Language</span>
               <span class="setting-desc" data-i18n="language_desc">Interface language</span>
             </div>
-            <select class="lang-select" id="langSelect" aria-label="Language">
+            <select class="lang-select" id="langSelect" data-i18n-label="language" aria-label="Language">
               <option value="en">English</option>
               <option value="ru">Русский</option>
             </select>
@@ -158,10 +155,10 @@
 
     <!-- Update Modal (release notes rendered as Markdown) -->
     <div class="modal-overlay" id="updateOverlay" aria-hidden="true">
-      <div class="modal modal-wide" role="dialog" aria-labelledby="updateTitle">
+      <div class="modal modal-wide" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="updateTitle">
         <div class="modal-header">
           <span class="modal-title" id="updateTitle">Update available</span>
-          <button class="modal-close" id="btnCloseUpdate" aria-label="Close">✕</button>
+          <button class="modal-close" id="btnCloseUpdate" data-i18n-label="close" aria-label="Close">✕</button>
         </div>
         <div class="modal-body">
           <div class="release-notes" id="releaseNotes"></div>
@@ -172,6 +169,19 @@
         </div>
       </div>
     </div>
+
+    <!-- Toast: after the modals so it can sit above them -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <!-- Window resize handles (frameless window) -->
+    <div data-resize="n"></div>
+    <div data-resize="s"></div>
+    <div data-resize="e"></div>
+    <div data-resize="w"></div>
+    <div data-resize="ne"></div>
+    <div data-resize="nw"></div>
+    <div data-resize="se"></div>
+    <div data-resize="sw"></div>
   </div>
 
   <script src="/vendor/marked.min.js"></script>
