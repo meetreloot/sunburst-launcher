@@ -52,7 +52,14 @@ jobs:
 
       - name: Smoke test (runs the real launcher)
         timeout-minutes: 5
-        run: node .github/scripts/smoke.mjs target/release/sunburst-launcher.exe
+        shell: pwsh
+        run: |
+          # Opens the DevTools port the test connects to (WebView2 ignores the
+          # environment variable for elevated apps, and CI runs elevated).
+          $key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name "sunburst-launcher.exe" -Value "--remote-debugging-port=9333"
+          node .github/scripts/smoke.mjs target/release/sunburst-launcher.exe
 
       - name: Compile installer (syntax + assets check)
         shell: pwsh
