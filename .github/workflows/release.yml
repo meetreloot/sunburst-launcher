@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build and publish (e.g. v0.0.3)"
+        description: "Existing tag to build and publish (e.g. v0.0.4)"
         required: true
 
 permissions:
@@ -64,6 +64,10 @@ jobs:
           & $iscc /DAppVersion=${{ steps.version.outputs.version }} installer\setup.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
+      - name: Pack launcher assets
+        shell: pwsh
+        run: Compress-Archive -Path ui, icons, LICENSE -DestinationPath dist\assets.zip
+
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
 
@@ -81,14 +85,15 @@ jobs:
         shell: bash
         env:
           GITHUB_REF_NAME: ${{ steps.version.outputs.tag }}
-        run: bash .github/scripts/changelog.sh > CHANGELOG.md
+        run: bash .github/scripts/changelog.sh > dist/RELEASE_NOTES.md
 
       - name: Compute checksums
         shell: pwsh
         run: |
           $files = @(
             "target\release\sunburst-launcher.exe",
-            "dist\SunburstLauncher-Setup-${{ steps.version.outputs.version }}.exe"
+            "dist\SunburstLauncher-Setup-${{ steps.version.outputs.version }}.exe",
+            "dist\assets.zip"
           )
           $lines = foreach ($f in $files) {
             $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
@@ -104,6 +109,7 @@ jobs:
           path: |
             target/release/sunburst-launcher.exe
             dist/SunburstLauncher-Setup-${{ steps.version.outputs.version }}.exe
+            dist/assets.zip
             dist/SHA256SUMS.txt
 
       - name: Publish GitHub Release
@@ -111,10 +117,12 @@ jobs:
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: "BS: Sunburst Launcher ${{ steps.version.outputs.tag }}"
-          body_path: CHANGELOG.md
+          body_path: dist/RELEASE_NOTES.md
+          make_latest: true
           files: |
             target/release/sunburst-launcher.exe
             dist/SunburstLauncher-Setup-${{ steps.version.outputs.version }}.exe
+            dist/assets.zip
             dist/SHA256SUMS.txt
             dist/sunburst-launcher.exe.bundle
             dist/SunburstLauncher-Setup-${{ steps.version.outputs.version }}.exe.bundle

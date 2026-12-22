@@ -29,14 +29,30 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
+      # Show compiler errors, test failures and smoke test errors right in the PR.
+      - name: Enable error annotations
+        run: echo "::add-matcher::.github/rust-problems.json"
+
       - name: rustfmt
         run: cargo fmt --check
 
       - name: clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --all-targets --locked --message-format short -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked --message-format short -- --include-ignored
 
       - name: Build launcher
-        run: cargo build --release --locked
+        run: cargo build --release --locked --message-format short
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Smoke test (runs the real launcher)
+        timeout-minutes: 5
+        run: node .github/scripts/smoke.mjs target/release/sunburst-launcher.exe
 
       - name: Compile installer (syntax + assets check)
         shell: pwsh
@@ -47,3 +63,7 @@ jobs:
           }
           & $iscc installer\setup.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+      - name: Pack launcher assets
+        shell: pwsh
+        run: Compress-Archive -Path ui, icons, LICENSE -DestinationPath dist\assets.zip
