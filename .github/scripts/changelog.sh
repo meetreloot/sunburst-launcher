@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Generates a detailed release changelog for the current tag.
-# Usage: GITHUB_REF_NAME=v0.0.3 GITHUB_REPOSITORY=owner/repo bash .github/scripts/changelog.sh
+# The hand-written part comes from the "## <version>" section of CHANGELOG.md.
+# Usage: GITHUB_REF_NAME=v0.0.4 GITHUB_REPOSITORY=owner/repo bash .github/scripts/changelog.sh
 set -euo pipefail
 
 TAG="${GITHUB_REF_NAME:?}"
@@ -8,7 +9,8 @@ REPO="${GITHUB_REPOSITORY:?}"
 VERSION="${TAG#v}"
 
 # Previous tag (by creation date), or the root commit for the first release.
-PREV_TAG="$(git tag --sort=-creatordate | grep -Fxv "$TAG" | head -n 1 || true)"
+# v0.1.0 was published with a wrong number and is being withdrawn: skip it.
+PREV_TAG="$(git tag --sort=-creatordate | grep -Fxv -e "$TAG" -e "v0.1.0" | head -n 1 || true)"
 if [ -n "$PREV_TAG" ]; then
   RANGE="$PREV_TAG..$TAG"
   COMPARE_URL="https://github.com/$REPO/compare/$PREV_TAG...$TAG"
@@ -43,7 +45,18 @@ DIFFSTAT="$(git diff --shortstat "${PREV_TAG:-$(git rev-list --max-parents=0 HEA
 cat <<EOF
 # BS: Sunburst Launcher $VERSION
 
-## What's Changed
+EOF
+
+# `tr`: git on Windows runners may check the file out with CRLF line endings.
+NOTES="$(tr -d '\r' < CHANGELOG.md | awk -v version="$VERSION" '/^## /{found = ($2 == version); next} found')"
+if [ -z "$NOTES" ]; then
+  echo "::error::CHANGELOG.md has no section for $VERSION" >&2
+  exit 1
+fi
+printf '%s\n\n' "$NOTES"
+
+cat <<EOF
+## Commits
 
 EOF
 
@@ -80,7 +93,8 @@ cat <<EOF
 | ---- | ----------- |
 | \`SunburstLauncher-Setup-$VERSION.exe\` | Installer (recommended): per-user install, Start Menu shortcut, optional desktop icon, installs WebView2 Runtime if missing |
 | \`sunburst-launcher.exe\` | Portable build: run directly, no installation (requires WebView2 Runtime) |
-| \`SHA256SUMS.txt\` | SHA-256 checksums for both files |
+| \`assets.zip\` | All launcher assets: UI files, logo and icons (already embedded in both .exe files) |
+| \`SHA256SUMS.txt\` | SHA-256 checksums for all files above |
 | \`*.exe.bundle\` | Keyless Sigstore (cosign) signature bundles |
 
 ## Verifying signatures

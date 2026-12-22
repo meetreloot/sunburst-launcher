@@ -6,6 +6,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::error::{AppError, Result};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -15,7 +17,7 @@ pub struct Settings {
     pub close_on_launch: bool,
     /// Check for launcher updates on startup and offer to install them.
     pub auto_update: bool,
-    /// Try to locate the game automatically (Steam libraries) when no path is set.
+    /// Try to locate the game automatically when the path is not set or no longer valid.
     pub auto_detect: bool,
     /// UI language: "en" or "ru".
     pub language: String,
@@ -34,13 +36,35 @@ impl Default for Settings {
             close_on_launch: true,
             auto_update: true,
             auto_detect: true,
-            language: "en".into(),
+            language: system_language().into(),
             window_x: None,
             window_y: None,
             window_w: None,
             window_h: None,
             window_maximized: false,
         }
+    }
+}
+
+/// Language for the first launch: Russian on Russian Windows, English otherwise.
+fn system_language() -> &'static str {
+    #[cfg(windows)]
+    {
+        const LANG_RUSSIAN: u16 = 0x19;
+        let id = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
+        if id & 0x3ff == LANG_RUSSIAN {
+            return "ru";
+        }
+    }
+    "en"
+}
+
+/// Pick a string for native dialogs according to the selected UI language.
+pub fn tr(en: &'static str, ru: &'static str) -> &'static str {
+    if load().language == "ru" {
+        ru
+    } else {
+        en
     }
 }
 
@@ -63,17 +87,45 @@ pub fn load() -> Settings {
         .unwrap_or_default()
 }
 
-pub fn save(settings: &Settings) -> Result<(), String> {
-    if !settings.game_path.is_empty() && !settings.game_path.to_lowercase().ends_with(".exe") {
-        return Err("Only .exe files are allowed".into());
+pub fn save(settings: &Settings) -> Result<()> {
+    if !settings.game_path.is_empty() && !is_exe(&settings.game_path) {
+        return Err(AppError::code("only_exe"));
     }
-    let dir = app_data_dir();
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("Failed to create {}: {e}", dir.display()))?;
-    let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    write(settings).map_err(|e| AppError::new("settings_save", e))
+}
 
+pub fn is_exe(path: &str) -> bool {
+    path.to_lowercase().ends_with(".exe")
+}
+
+fn write(settings: &Settings) -> std::io::Result<()> {
+    let dir = app_data_dir();
+    std::fs::create_dir_all(&dir)?;
     // Atomic write: temp file in the same directory, then rename over the target.
     let tmp = dir.join("settings.json.tmp");
-    std::fs::write(&tmp, text).map_err(|e| format!("Failed to save settings: {e}"))?;
-    std::fs::rename(&tmp, settings_file()).map_err(|e| format!("Failed to save settings: {e}"))
+    std::fs::write(&tmp, serde_json::to_string_pretty(settings)?)?;
+    std::fs::rename(&tmp, settings_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_and_partial_files_are_readable() {
+        let s: Settings = serde_json::from_str(r#"{"game_path":"C:\\g.exe","unknown":1}"#).unwrap();
+        assert_eq!(s.game_path, "C:\\g.exe");
+        assert!(s.auto_update && s.auto_detect && s.close_on_launch);
+        assert!(["en", "ru"].contains(&s.language.as_str()));
+    }
+
+    #[test]
+    fn only_exe_paths_are_saved() {
+        let settings = Settings {
+            game_path: "C:\\game.bat".into(),
+            ..Settings::default()
+        };
+        assert_eq!(save(&settings).unwrap_err().code, "only_exe");
+        assert!(is_exe("C:\\GAME.EXE"));
+    }
 }

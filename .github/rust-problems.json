@@ -1,0 +1,45 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "rustc-short",
+      "pattern": [
+        {
+          "regexp": "^(\\S+\\.rs):(\\d+):(\\d+):\\s+(error|warning)(?:\\[\\w+\\])?:\\s+(.+)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      ]
+    },
+    {
+      "owner": "rust-panic",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "panicked at (\\S+\\.rs):(\\d+):(\\d+):$",
+          "file": 1,
+          "line": 2,
+          "column": 3
+        },
+        {
+          "regexp": "^(.+)$",
+          "message": 1
+        }
+      ]
+    },
+    {
+      "owner": "rustfmt",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^(Diff in (\\S+\\.rs):(\\d+):?)$",
+          "message": 1,
+          "file": 2,
+          "line": 3
+        }
+      ]
+    }
+  ]
+}

@@ -3,9 +3,12 @@
 
 mod assets;
 mod detect;
+mod error;
 mod ipc;
 mod settings;
 mod update;
+#[cfg(windows)]
+mod win;
 
 use std::path::PathBuf;
 
@@ -13,9 +16,9 @@ use tao::{
     dpi::{LogicalSize, PhysicalPosition, PhysicalSize, Position, Size},
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
-    window::{Window, WindowBuilder},
+    window::{ResizeDirection, Window, WindowBuilder},
 };
-use wry::{BackgroundThrottlingPolicy, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
+use wry::{WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
 /// Chromium flags inside WebView2 that reduce memory usage.
 /// Note: wry passes `--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`
@@ -39,6 +42,9 @@ pub enum WindowOp {
     ToggleMaximize,
     Close,
     Drag,
+    Resize(ResizeDirection),
+    /// Tell the UI whether the window is maximized.
+    ReportState,
 }
 
 /// Events sent to the main thread, where the window and WebView live.
@@ -52,25 +58,52 @@ fn webview_data_dir() -> PathBuf {
     settings::app_data_dir().join("webview")
 }
 
-/// Named mutex: a second launcher instance exits immediately.
+/// Named mutex: a second launcher instance exits immediately. After a portable
+/// update the new process waits for the old one to exit instead.
 /// The handle is intentionally kept for the whole process lifetime.
 #[cfg(windows)]
-fn ensure_single_instance() -> bool {
-    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+fn ensure_single_instance(wait_for_exit: bool) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
     use windows_sys::Win32::System::Threading::CreateMutexW;
 
-    let name: Vec<u16> = "Local\\SunburstLauncher.SingleInstance\0"
-        .encode_utf16()
-        .collect();
-    let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
-    if handle.is_null() {
-        return true; // cannot create the mutex: do not block the app
+    let name = win::wide("Local\\SunburstLauncher.SingleInstance");
+    let mut attempts = if wait_for_exit { 150 } else { 1 };
+    loop {
+        let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+        if handle.is_null() || unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
+            // Acquired, or the mutex cannot be created: do not block the app.
+            // The raw handle is never closed; the OS releases it on process exit.
+            return true;
+        }
+        unsafe { CloseHandle(handle) };
+        attempts -= 1;
+        if attempts == 0 {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        return false;
+}
+
+/// The UI cannot be shown: explain why and offer to download the WebView2 Runtime.
+#[cfg(windows)]
+fn report_webview_error(err: &wry::Error) {
+    const DOWNLOAD_URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
+    let reason = if wry::webview_version().is_err() {
+        settings::tr(
+            "Microsoft Edge WebView2 Runtime is not installed. The launcher cannot run without it.",
+            "Не установлен Microsoft Edge WebView2 Runtime. Без него лаунчер не работает.",
+        )
+    } else {
+        settings::tr(
+            "Microsoft Edge WebView2 could not start. Reinstalling it may help.",
+            "Не удалось запустить Microsoft Edge WebView2. Может помочь его переустановка.",
+        )
+    };
+    let question = settings::tr("Open the download page?", "Открыть страницу загрузки?");
+    let text = format!("{reason}\n\n{err}\n\n{question}");
+    if win::ask_error("BS: Sunburst Launcher", &text) {
+        let _ = open::that(DOWNLOAD_URL);
     }
-    // The raw handle is never closed; the OS releases the mutex on process exit.
-    true
 }
 
 /// Restore saved window size/position (skips positions outside all monitors).
@@ -104,7 +137,11 @@ fn w_margin(width: u32) -> i32 {
 }
 
 /// Persist current geometry so the next launch restores it.
+/// A minimized window reports bogus values, so the last saved ones are kept.
 fn save_geometry(window: &Window) {
+    if window.is_minimized() {
+        return;
+    }
     let mut s = settings::load();
     s.window_maximized = window.is_maximized();
     if !s.window_maximized {
@@ -119,11 +156,16 @@ fn save_geometry(window: &Window) {
     let _ = settings::save(&s);
 }
 
+fn report_state(webview: &WebView, maximized: bool) {
+    let _ = webview.evaluate_script(&format!("window.__windowState?.({maximized});"));
+}
+
 fn main() -> wry::Result<()> {
     #[cfg(windows)]
-    if !ensure_single_instance() {
+    if !ensure_single_instance(std::env::args().any(|arg| arg == update::AFTER_UPDATE_ARG)) {
         return Ok(());
     }
+    update::remove_old_exe();
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
@@ -160,10 +202,14 @@ fn main() -> wry::Result<()> {
         .with_general_autofill_enabled(false)
         .with_default_context_menus(cfg!(debug_assertions))
         .with_devtools(cfg!(debug_assertions))
-        // Fully suspend WebView tasks while the window is minimized.
-        .with_background_throttling(BackgroundThrottlingPolicy::Suspend)
         .with_additional_browser_args(BROWSER_ARGS)
-        .build(&window)?;
+        .build(&window)
+        .inspect_err(|_err| {
+            #[cfg(windows)]
+            report_webview_error(_err);
+        })?;
+
+    let mut maximized = window.is_maximized();
 
     event_loop.run(move |event, _, control_flow| {
         // Wait instead of Poll: zero CPU usage while idle.
@@ -177,12 +223,24 @@ fn main() -> wry::Result<()> {
                 save_geometry(&window);
                 *control_flow = ControlFlow::Exit;
             }
+            Event::WindowEvent {
+                event: WindowEvent::Resized(_),
+                ..
+            } => {
+                if maximized != window.is_maximized() {
+                    maximized = !maximized;
+                    report_state(&webview, maximized);
+                }
+            }
             Event::UserEvent(UserEvent::IpcReply(json)) => {
                 // JSON is valid JS; hand the reply to window.__ipcReply.
                 let _ = webview.evaluate_script(&format!("window.__ipcReply({json});"));
             }
             Event::UserEvent(UserEvent::Window(op)) => match op {
-                WindowOp::Minimize => window.set_minimized(true),
+                WindowOp::Minimize => {
+                    save_geometry(&window);
+                    window.set_minimized(true);
+                }
                 WindowOp::ToggleMaximize => window.set_maximized(!window.is_maximized()),
                 WindowOp::Close => {
                     save_geometry(&window);
@@ -191,6 +249,10 @@ fn main() -> wry::Result<()> {
                 WindowOp::Drag => {
                     let _ = window.drag_window();
                 }
+                WindowOp::Resize(direction) => {
+                    let _ = window.drag_resize_window(direction);
+                }
+                WindowOp::ReportState => report_state(&webview, window.is_maximized()),
             },
             _ => {}
         }
