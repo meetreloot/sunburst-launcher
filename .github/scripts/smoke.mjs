@@ -171,6 +171,14 @@ try {
   assert.ok(saved.window_w > 0 && saved.window_x > -32000, "window geometry is saved");
   console.log("Smoke test passed");
 } catch (err) {
+  // What was on the screen: windows of the launcher and WebView2 command lines.
+  const script = `
+Get-Process sunburst-launcher -ErrorAction SilentlyContinue | % { "$($_.Id) '$($_.MainWindowTitle)' responding=$($_.Responding)" }
+Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe'" | select -First 1 | % { $_.CommandLine }
+Get-ItemProperty "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" -ErrorAction SilentlyContinue | % { "WebView2 $($_.pv)" }`;
+  const state = execFileSync("powershell", ["-NoProfile", "-Command", script]).toString();
+  const exits = processes.map((child) => child.exitCode).join();
+  console.log(`::notice title=State::exit codes: ${exits}%0A${state.replaceAll(/\r?\n/g, "%0A")}`);
   console.log(`::error title=Smoke test::${String(err.message).replaceAll("\n", "%0A")}`);
   process.exitCode = 1;
 } finally {
